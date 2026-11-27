@@ -10,7 +10,7 @@ An offline research dashboard for early token-launch signals. It covers the full
 
 ```sh
 mkdir -p out
-MAKEFUN_OUTPUT_DIR=out node main.ts --input ./snapshot.json
+MAKEFUN_INPUT_DIR=/path/to/token-radar-01-kit/input MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
 The program writes `board.json`, `dashboard/`, `screenshots/` and `dossier.json`. The dashboard is static and makes no runtime network calls.
