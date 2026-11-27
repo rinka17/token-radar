@@ -73,7 +73,35 @@ export function buildRadar(s:Snapshot):Radar {
 export function dataScript(data:Radar){return `window.RADAR=${JSON.stringify(data)};\n`}
 export function checkBoard(data:Radar,s:Snapshot):string|null {
  if(data.rows.length<100||data.rows.length>198)return `row count ${data.rows.length} is outside 100..198`;
- const seen=new Set<string>(); for(let i=0;i<data.rows.length;i++){const r=data.rows[i]!;if(seen.has(r.slug))return `duplicate ${r.slug}`;seen.add(r.slug);if(r.rank!==i+1)return `rank mismatch ${r.slug}`;if(i&&r.implied_value_usd>data.rows[i-1]!.implied_value_usd)return `order mismatch ${r.slug}`;if(r.farm_steps.length<3||r.farm_steps.length>12||r.farm_steps.some(x=>x.trim().length<20||x.trim().length>600))return `farm plan shape ${r.slug}`}
- const miss=s.watchlist.filter(x=>!seen.has(x));return miss.length?`missing watchlist ${miss.join(', ')}`:null;
+ if(data.watchlist_size!==s.watchlist.length)return 'watchlist count differs from snapshot';
+ const protocols=new Map(s.protocols.map(p=>[p.slug,p]));
+ const seen=new Set<string>();
+ const ranks=new Set<number>();
+ for(let i=0;i<data.rows.length;i++){
+  const r=data.rows[i]!;
+  const source=protocols.get(r.slug);
+  if(!source)return `unknown snapshot slug ${r.slug}`;
+  if(seen.has(r.slug))return `duplicate ${r.slug}`;
+  seen.add(r.slug);
+  if(r.name!==source.name)return `name changed for ${r.slug}`;
+  if(!Number.isSafeInteger(r.rank)||r.rank<1||r.rank>data.rows.length||ranks.has(r.rank))return `invalid or duplicate rank for ${r.slug}`;
+  ranks.add(r.rank);
+  if(!Number.isSafeInteger(r.implied_value_usd)||r.implied_value_usd<1||r.implied_value_usd>100_000_000_000_000)return `invalid value for ${r.slug}`;
+  if(i&&r.implied_value_usd>data.rows[i-1]!.implied_value_usd)return `order mismatch ${r.slug}`;
+  if((r.tier==='WATCHLIST')!==s.watchlist.includes(r.slug))return `tier does not match watchlist for ${r.slug}`;
+  if(r.peer.multiple<=0||r.peer.peers<1)return `invalid peer basis for ${r.slug}`;
+  if(r.peer.source==='category'&&r.peer.peers<MIN_PEERS)return `thin category used for ${r.slug}`;
+  if(r.peer.source==='global'&&r.peer.peers!==data.peer_global_count)return `global fallback count differs for ${r.slug}`;
+  if(r.farm_mode==='monitor-only'&&r.official_url!==null)return `unverified farm URL for ${r.slug}`;
+  if(r.farm_mode==='farm'&&!OFFICIAL[r.slug])return `farm URL is not in the static map for ${r.slug}`;
+  if(r.farm_steps.length<3||r.farm_steps.length>12)return `farm step count for ${r.slug}`;
+  if(r.farm_steps.some(x=>x.trim().length<20||x.trim().length>600))return `farm step length for ${r.slug}`;
+ }
+ for(let rank=1;rank<=data.rows.length;rank++)if(!ranks.has(rank))return `rank sequence misses ${rank}`;
+ const missing=s.watchlist.filter(slug=>!seen.has(slug));
+ if(missing.length)return `missing watchlist ${missing.join(', ')}`;
+ const values=new Set(data.rows.map(r=>r.implied_value_usd));
+ if(values.size<2)return 'all rows share one implied value';
+ return null;
 }
 export function snapshotHash(s:string){return createHash('sha256').update(s).digest('hex')}
